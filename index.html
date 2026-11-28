@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image Gallery</title>
+<style>
+  :root {
+    --bg: #f5f5f3;
+    --surface: #ffffff;
+    --text: #1d1d1b;
+    --muted: #6b6b66;
+    --line: #dcdcd6;
+    --accent: #1d1d1b;
+    --accent-text: #ffffff;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151514;
+      --surface: #1f1f1d;
+      --text: #ecece8;
+      --muted: #9a9a93;
+      --line: #33332f;
+      --accent: #ecece8;
+      --accent-text: #151514;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px clamp(16px, 4vw, 48px);
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { margin: 0; font-size: 1.4rem; font-weight: 600; }
+  .right { display: flex; align-items: center; gap: 20px; }
+  #count { color: var(--muted); }
+  #count b { color: var(--text); font-size: 1.4rem; }
+  button {
+    font: inherit;
+    background: var(--accent);
+    color: var(--accent-text);
+    border: 0;
+    border-radius: 6px;
+    padding: 10px 16px;
+    cursor: pointer;
+  }
+  button:focus-visible { outline: 3px solid var(--muted); outline-offset: 2px; }
+  main { padding: clamp(16px, 4vw, 48px); }
+  #msg {
+    border: 2px dashed var(--line);
+    border-radius: 8px;
+    padding: 40px 24px;
+    text-align: center;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+  #msg code { background: var(--surface); border: 1px solid var(--line); padding: 2px 6px; border-radius: 4px; }
+  #grid { columns: 240px; column-gap: 16px; }
+  figure {
+    margin: 0 0 16px;
+    break-inside: avoid;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    overflow: hidden;
+    cursor: zoom-in;
+  }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption {
+    padding: 8px 10px;
+    font-size: .8rem;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  #viewer {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,.88);
+    display: none;
+    align-items: center; justify-content: center;
+    padding: 24px;
+    cursor: zoom-out;
+    z-index: 10;
+  }
+  #viewer.open { display: flex; }
+  #viewer img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  input[type=file] { display: none; }
+  #pick { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Image Gallery</h1>
+  <div class="right">
+    <div id="count">Total images: <b id="total">0</b></div>
+    <button id="pick" type="button">Select images folder</button>
+  </div>
+</header>
+<main>
+  <div id="msg">Loading images…</div>
+  <div id="grid"></div>
+</main>
+<div id="viewer"><img alt=""></div>
+<input id="file" type="file" webkitdirectory directory multiple>
+
+<script>
+  // ---- Optional settings ------------------------------------------------
+  // On GitHub Pages (username.github.io/repo) these are detected automatically.
+  // Only fill them in if you use a custom domain.
+  const GITHUB_USER = '';   // e.g. 'myname'
+  const GITHUB_REPO = '';   // e.g. 'my-gallery'
+  const FOLDER = 'images';
+  // -----------------------------------------------------------------------
+
+  const EXT = /\.(jpe?g|png|gif|webp|avif|bmp|svg)$/i;
+  const grid = document.getElementById('grid');
+  const msg = document.getElementById('msg');
+  const total = document.getElementById('total');
+  const input = document.getElementById('file');
+  const pick = document.getElementById('pick');
+  const viewer = document.getElementById('viewer');
+  const viewerImg = viewer.querySelector('img');
+  let objectUrls = [];
+
+  function render(items) {
+    objectUrls.forEach(u => URL.revokeObjectURL(u));
+    objectUrls = items.filter(i => i.temp).map(i => i.src);
+    grid.textContent = '';
+    total.textContent = items.length;
+
+    if (!items.length) {
+      msg.style.display = '';
+      msg.textContent = 'No images found in the images folder.';
+      return;
+    }
+    msg.style.display = 'none';
+
+    items.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    for (const it of items) {
+      const fig = document.createElement('figure');
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.alt = it.name;
+      img.src = it.src;
+      const cap = document.createElement('figcaption');
+      cap.textContent = it.name;
+      fig.append(img, cap);
+      fig.addEventListener('click', () => { viewerImg.src = it.src; viewer.classList.add('open'); });
+      grid.append(fig);
+    }
+  }
+
+  function detectRepo() {
+    if (GITHUB_USER && GITHUB_REPO) return { user: GITHUB_USER, repo: GITHUB_REPO };
+    const host = location.hostname;
+    if (!host.endsWith('.github.io')) return null;
+    const user = host.split('.')[0];
+    const first = location.pathname.split('/').filter(Boolean)[0];
+    // project site: user.github.io/repo/  |  user site: user.github.io (repo = user.github.io)
+    const repo = first && !/\.html?$/i.test(first) ? first : host;
+    return { user, repo };
+  }
+
+  async function loadFromGitHub({ user, repo }) {
+    const api = `https://api.github.com/repos/${user}/${repo}/contents/${FOLDER}`;
+    const res = await fetch(api, { headers: { Accept: 'application/vnd.github+json' } });
+    if (res.status === 403) throw new Error('GitHub API rate limit reached. Wait a few minutes and refresh.');
+    if (res.status === 404) throw new Error(`Folder "${FOLDER}" not found in ${user}/${repo}.`);
+    if (!res.ok) throw new Error('GitHub API error ' + res.status);
+    const list = await res.json();
+    const items = list
+      .filter(f => f.type === 'file' && EXT.test(f.name))
+      .map(f => ({ name: f.name, src: `${FOLDER}/${encodeURIComponent(f.name)}` }));
+    render(items);
+  }
+
+  function enableLocalPicker(reason) {
+    pick.style.display = '';
+    msg.style.display = '';
+    msg.innerHTML = (reason ? reason + '<br><br>' : '') +
+      'Click <strong>Select images folder</strong> and choose your <code>images</code> folder to preview it.';
+  }
+
+  async function start() {
+    const repo = detectRepo();
+    if (repo) {
+      try { await loadFromGitHub(repo); }
+      catch (e) { msg.textContent = e.message; }
+    } else {
+      enableLocalPicker('Not running on GitHub Pages, so the folder can\'t be listed automatically.');
+    }
+  }
+
+  // Local preview (file picker) ---------------------------------------
+  pick.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => {
+    const items = [...input.files]
+      .filter(f => f.type.startsWith('image/') || EXT.test(f.name))
+      .map(f => ({ name: f.name, src: URL.createObjectURL(f), temp: true }));
+    render(items);
+  });
+
+  viewer.addEventListener('click', () => viewer.classList.remove('open'));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') viewer.classList.remove('open'); });
+  start();
+</script>
+</body>
+</html>
